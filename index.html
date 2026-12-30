@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Incidentscherm</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: Roboto, Arial, sans-serif; background: #e4e6ea; color: #1b1e28; display: flex; flex-direction: column; gap: 1.2vw; padding: 1.2vw; }
+  .kaart { background: #fff; border-radius: .8vw; }
+  header { display: flex; align-items: center; gap: 2vw; padding: 1.4vw 2vw; }
+  #prio { font-size: 3vw; font-weight: 700; padding: .8vw 1.6vw; border-radius: .6vw; white-space: nowrap; background: #fac775; color: #412402; }
+  #prio.p1 { background: #b3261e; color: #fff; }
+  .tekst { flex: 1; min-width: 0; }
+  #soort { font-size: 4.4vw; font-weight: 700; line-height: 1.1; }
+  #adres { font-size: 2.6vw; line-height: 1.2; margin-top: .5vw; }
+  .tijd { text-align: right; }
+  #teller { font-size: 4.4vw; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .label { font-size: 1.4vw; color: #4a4f5e; }
+  main { flex: 1; min-height: 0; display: flex; gap: 1.2vw; }
+  #map { flex: 1; border: 0; border-radius: .8vw; background: #d5d9e0; }
+  aside { width: 25vw; display: flex; flex-direction: column; gap: 1.2vw; }
+  aside .kaart { padding: 1.2vw 1.6vw; }
+  .rij { display: flex; justify-content: space-between; align-items: baseline; gap: 1vw; line-height: 1.6; }
+  .rij b { font-size: 1.8vw; text-align: right; }
+  #opkomst { flex: 1; min-height: 0; overflow: hidden; }
+  #aantal { font-size: 3.6vw; font-weight: 700; line-height: 1; color: #1e6b3a; }
+  .kop { display: flex; justify-content: space-between; align-items: center; }
+  .kop .label { font-size: 1.8vw; font-weight: 500; }
+  #namen { list-style: none; padding: 0; margin-top: .6vw; display: flex; flex-direction: column; gap: .4vw; font-size: 1.4vw; font-weight: 500; line-height: 1.3; }
+  #namen li { background: #cdebd5; color: #10401f; border-left: .5vw solid #1e8a43; padding: .25vw .8vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #namen li { display: flex; align-items: center; gap: .5vw; }
+  #namen .naam { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .bv { flex: none; background: #d5001c; color: #fff; font-size: .85em; font-weight: 700; line-height: 1.25; padding: 0 .3em; }
+  .stuur { flex: none; width: 1.25em; height: 1.25em; }
+  .veel .stuur { width: 1.1em; height: 1.1em; }
+  .veel .bv { line-height: 1.1; }
+  #namen.veel li.nee, #namen.veel li.ja { padding-top: 0; padding-bottom: 0; }
+  #namen li.nee { background: #f8d3d0; color: #6b1410; border-left-color: #c62828; }
+  #namen li.tussen { background: none; border: 0; padding: .3vw 0 0; color: #4a4f5e; }
+  #namen.veel { gap: .2vw; font-size: 1.1vw; line-height: 1.15; }
+  #namen.veel li { padding: .04vw .8vw; }
+  #namen.veel li.tussen { padding: .1vw 0 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="kaart">
+  <div id="prio" hidden></div>
+  <div class="tekst"><div id="soort">Geen incident</div><div id="adres"></div></div>
+  <div class="tijd" id="tijd" hidden><div id="teller"></div><div class="label">sinds alarm</div></div>
+</header>
+<main>
+  <iframe id="map" title="Kaart van de incidentlocatie" hidden></iframe>
+  <aside>
+    <div class="kaart" id="opkomst" hidden><div class="kop"><div class="label">Bevestigd</div><div id="aantal"></div></div><ul id="namen"></ul></div>
+    <div class="kaart" id="details" hidden>
+      <div class="rij" id="eenheidBlok"><span class="label">Eenheid</span><b id="eenheid"></b></div>
+      <div class="rij" id="kanaalBlok"><span class="label">Kanaal</span><b id="kanaal"></b></div>
+      <div class="rij" id="alarmBlok"><span class="label">Alarm om</span><b id="alarm"></b></div>
+    </div>
+  </aside>
+</main>
+<script>
+// Gegevens staan achter de # in de link en worden niet naar de webserver gestuurd.
+// p = prio, a = adres, s = soort melding, e = eenheid, k = kanaal, t = alarmtijd (ms), lat, lon
+// o = aantal dat opkomt, n = namen die opkomen, r = namen die afwijzen, gescheiden door |
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var klok = null;
+  function toon() {
+    var q = new URLSearchParams(location.hash.slice(1));
+    clearInterval(klok);
+    var p = q.get('p');
+    $('prio').hidden = !p;
+    $('prio').textContent = 'Prio ' + (p || '');
+    $('prio').className = p === '1' ? 'p1' : '';
+    $('soort').textContent = q.get('s') || (q.get('a') ? 'Incident' : 'Geen incident');
+    $('adres').textContent = q.get('a') || '';
+    $('kanaalBlok').hidden = !q.get('k');
+    $('kanaal').textContent = q.get('k') || '';
+    $('eenheidBlok').hidden = !q.get('e');
+    $('eenheid').textContent = q.get('e') || '';
+
+    var o = q.get('o');
+    $('opkomst').hidden = o === null || !/^\d+$/.test(o);
+    $('aantal').textContent = o || '';
+    $('namen').textContent = '';
+    var rij = function (tekst, klasse) {
+      // Achter de naam kan ~ staan met B (bevelvoerder) en/of C (chauffeur)
+      var deel = tekst.split('~'), rol = deel[1] || '';
+      var li = document.createElement('li'); li.className = klasse;
+      var naam = document.createElement('span'); naam.className = 'naam'; naam.textContent = deel[0]; li.appendChild(naam);
+      if (rol.indexOf('B') >= 0) {
+        var bv = document.createElement('span'); bv.className = 'bv'; bv.textContent = 'BV'; li.appendChild(bv);
+      }
+      if (rol.indexOf('C') >= 0) li.insertAdjacentHTML('beforeend', '<svg class="stuur" viewBox="0 0 24 24" role="img" aria-label="Chauffeur" fill="none" stroke="#111" stroke-width="2.6"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.4" fill="#111"/><path d="M2.5 10.5 9.6 11.4M21.5 10.5 14.4 11.4M12 14.4V22"/></svg>');
+      $('namen').appendChild(li);
+    };
+    var lijst = function (sleutel) { return (q.get(sleutel) || '').split('|').filter(Boolean); };
+    var nee = lijst('r');
+    lijst('n').forEach(function (naam) { rij(naam, 'ja'); });
+    if (nee.length) rij('Afgewezen: ' + nee.length, 'tussen');
+    nee.forEach(function (naam) { rij(naam, 'nee'); });
+    $('namen').className = $('namen').children.length > 8 ? 'veel' : '';
+
+    var t = Number(q.get('t'));
+    $('details').hidden = !(q.get('e') || q.get('k') || t);
+    $('tijd').hidden = $('alarmBlok').hidden = !t;
+    if (t) {
+      $('alarm').textContent = new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+      var tik = function () {
+        var s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+        var u = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, twee = function (n) { return String(n).padStart(2, '0'); };
+        $('teller').textContent = (u ? u + ':' + twee(m) : m) + ':' + twee(s % 60);
+      };
+      tik(); klok = setInterval(tik, 1000);
+    }
+
+    var lat = parseFloat(q.get('lat')), lon = parseFloat(q.get('lon'));
+    var ok = isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180;
+    $('map').hidden = !ok;
+    if (ok) {
+      var f = function (n) { return n.toFixed(5); };
+      var bbox = [lon - 0.006, lat - 0.0025, lon + 0.006, lat + 0.0025].map(f).join(',');
+      $('map').src = 'https://www.openstreetmap.org/export/embed.html?bbox=' + encodeURIComponent(bbox) + '&layer=mapnik&marker=' + encodeURIComponent(f(lat) + ',' + f(lon));
+    }
+  }
+  addEventListener('hashchange', toon);
+  toon();
+})();
+</script>
+</body>
+</html>
