@@ -22,28 +22,22 @@
   .label { font-size: 1.4vw; color: #4a4f5e; }
   main { flex: 1; min-height: 0; display: flex; gap: 1.2vw; }
   #map { flex: 1; border: 0; border-radius: .8vw; background: #d5d9e0; }
-  aside { width: 25vw; display: flex; flex-direction: column; gap: 1.2vw; }
+  aside { width: 26vw; display: flex; flex-direction: column; gap: 1.2vw; }
   aside .kaart { padding: 1.2vw 1.6vw; }
   .rij { display: flex; justify-content: space-between; align-items: baseline; gap: 1vw; line-height: 1.6; }
   .rij b { font-size: 1.8vw; text-align: right; }
-  #opkomst { flex: 1; min-height: 0; overflow: hidden; }
-  #aantal { font-size: 3.6vw; font-weight: 700; line-height: 1; color: #1e6b3a; }
-  .kop { display: flex; justify-content: space-between; align-items: center; }
-  .kop .label { font-size: 1.8vw; font-weight: 500; }
-  #namen { list-style: none; padding: 0; margin-top: .6vw; display: flex; flex-direction: column; gap: .4vw; font-size: 1.4vw; font-weight: 500; line-height: 1.3; }
-  #namen li { background: #cdebd5; color: #10401f; border-left: .5vw solid #1e8a43; padding: .25vw .8vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #namen li { display: flex; align-items: center; gap: .5vw; }
-  #namen .naam { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .bv { flex: none; background: #d5001c; color: #fff; font-size: .85em; font-weight: 700; line-height: 1.25; padding: 0 .3em; }
-  .stuur { flex: none; width: 1.25em; height: 1.25em; }
-  .veel .stuur { width: 1.1em; height: 1.1em; }
-  .veel .bv { line-height: 1.1; }
-  #namen.veel li.nee, #namen.veel li.ja { padding-top: 0; padding-bottom: 0; }
-  #namen li.nee { background: #f8d3d0; color: #6b1410; border-left-color: #c62828; }
-  #namen li.tussen { background: none; border: 0; padding: .3vw 0 0; color: #4a4f5e; }
-  #namen.veel { gap: .2vw; font-size: 1.1vw; line-height: 1.15; }
-  #namen.veel li { padding: .04vw .8vw; }
-  #namen.veel li.tussen { padding: .1vw 0 0; }
+  #opkomst { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 1vw; }
+  .groep { display: flex; flex-direction: column; min-height: 0; }
+  .kop { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: .35vw; border-bottom: .2vw solid var(--k); font-size: 1.6vw; font-weight: 700; line-height: 1.1; color: var(--k); }
+  .kop b { font-size: 2.2vw; line-height: 1; font-variant-numeric: tabular-nums; }
+  #ja { --k: #1b7a3d; --v: #e9f6ed; }
+  #nee { --k: #c0271f; --v: #fcecea; }
+  .lijst { list-style: none; padding: 0; font-size: var(--f); background: var(--v); }
+  .lijst li { display: grid; grid-template-columns: minmax(0, 1fr) 2em 1.4em; align-items: center; column-gap: .4em; height: var(--h); padding: 0 .7vw; border-left: .35vw solid var(--k); border-bottom: 1px solid #fff; }
+  .lijst li:last-child { border-bottom: 0; }
+  .naam { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: #1b1e28; }
+  .bv { justify-self: end; background: #d5001c; color: #fff; font-size: .78em; font-weight: 700; line-height: 1.35; padding: 0 .35em; }
+  .stuur { grid-column: 3; justify-self: end; width: 1.2em; height: 1.2em; display: block; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -56,7 +50,10 @@
 <main>
   <iframe id="map" title="Kaart van de incidentlocatie" hidden></iframe>
   <aside>
-    <div class="kaart" id="opkomst" hidden><div class="kop"><div class="label">Bevestigd</div><div id="aantal"></div></div><ul id="namen"></ul></div>
+    <div class="kaart" id="opkomst" hidden>
+      <div class="groep" id="ja"><div class="kop"><span>Bevestigd</span><b id="aantal"></b></div><ul class="lijst" id="namen"></ul></div>
+      <div class="groep" id="nee" hidden><div class="kop"><span>Afgewezen</span><b id="aantalNee"></b></div><ul class="lijst" id="namenNee"></ul></div>
+    </div>
     <div class="kaart" id="details" hidden>
       <div class="rij" id="eenheidBlok"><span class="label">Eenheid</span><b id="eenheid"></b></div>
       <div class="rij" id="kanaalBlok"><span class="label">Kanaal</span><b id="kanaal"></b></div>
@@ -88,24 +85,29 @@
     var o = q.get('o');
     $('opkomst').hidden = o === null || !/^\d+$/.test(o);
     $('aantal').textContent = o || '';
-    $('namen').textContent = '';
-    var rij = function (tekst, klasse) {
-      // Achter de naam kan ~ staan met B (bevelvoerder) en/of C (chauffeur)
-      var deel = tekst.split('~'), rol = deel[1] || '';
-      var li = document.createElement('li'); li.className = klasse;
-      var naam = document.createElement('span'); naam.className = 'naam'; naam.textContent = deel[0]; li.appendChild(naam);
-      if (rol.indexOf('B') >= 0) {
-        var bv = document.createElement('span'); bv.className = 'bv'; bv.textContent = 'BV'; li.appendChild(bv);
-      }
-      if (rol.indexOf('C') >= 0) li.insertAdjacentHTML('beforeend', '<svg class="stuur" viewBox="0 0 24 24" role="img" aria-label="Chauffeur" fill="none" stroke="#111" stroke-width="2.6"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.4" fill="#111"/><path d="M2.5 10.5 9.6 11.4M21.5 10.5 14.4 11.4M12 14.4V22"/></svg>');
-      $('namen').appendChild(li);
-    };
     var lijst = function (sleutel) { return (q.get(sleutel) || '').split('|').filter(Boolean); };
-    var nee = lijst('r');
-    lijst('n').forEach(function (naam) { rij(naam, 'ja'); });
-    if (nee.length) rij('Afgewezen: ' + nee.length, 'tussen');
-    nee.forEach(function (naam) { rij(naam, 'nee'); });
-    $('namen').className = $('namen').children.length > 8 ? 'veel' : '';
+    var vul = function (ul, namen) {
+      ul.textContent = '';
+      namen.forEach(function (tekst) {
+        // Achter de naam kan ~ staan met B (bevelvoerder) en/of C (chauffeur)
+        var deel = tekst.split('~'), rol = deel[1] || '';
+        var li = document.createElement('li');
+        var naam = document.createElement('span'); naam.className = 'naam'; naam.textContent = deel[0]; li.appendChild(naam);
+        if (rol.indexOf('B') >= 0) {
+          var bv = document.createElement('span'); bv.className = 'bv'; bv.textContent = 'BV'; li.appendChild(bv);
+        }
+        if (rol.indexOf('C') >= 0) li.insertAdjacentHTML('beforeend', '<svg class="stuur" viewBox="0 0 24 24" role="img" aria-label="Chauffeur" fill="none" stroke="#1b1e28" stroke-width="2.6"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.4" fill="#1b1e28"/><path d="M2.5 10.5 9.6 11.4M21.5 10.5 14.4 11.4M12 14.4V22"/></svg>');
+        ul.appendChild(li);
+      });
+    };
+    var ja = lijst('n'), nee = lijst('r'), totaal = ja.length + nee.length;
+    vul($('namen'), ja); vul($('namenNee'), nee);
+    $('nee').hidden = !nee.length;
+    $('aantalNee').textContent = nee.length;
+    // Rijhoogte past zich aan het aantal namen aan
+    var h = Math.min(2.5, 20 / Math.max(totaal, 1));
+    $('opkomst').style.setProperty('--h', h + 'vw');
+    $('opkomst').style.setProperty('--f', Math.min(1.5, h * 0.76) + 'vw');
 
     var t = Number(q.get('t'));
     $('details').hidden = !(q.get('e') || q.get('k') || t);
@@ -125,7 +127,9 @@
     $('map').hidden = !ok;
     if (ok) {
       var f = function (n) { return n.toFixed(5); };
-      var bbox = [lon - 0.006, lat - 0.0025, lon + 0.006, lat + 0.0025].map(f).join(',');
+      // x=1: adres met huisnummer bekend, dus verder ingezoomd
+      var b = q.get('x') === '1' ? 0.0028 : 0.006;
+      var bbox = [lon - b, lat - b * 0.42, lon + b, lat + b * 0.42].map(f).join(',');
       $('map').src = 'https://www.openstreetmap.org/export/embed.html?bbox=' + encodeURIComponent(bbox) + '&layer=mapnik&marker=' + encodeURIComponent(f(lat) + ',' + f(lon));
     }
   }
